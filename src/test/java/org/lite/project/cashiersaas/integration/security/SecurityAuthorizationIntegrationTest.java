@@ -67,6 +67,22 @@ class SecurityAuthorizationIntegrationTest extends AbstractPostgresIntegrationTe
     }
 
     @Test
+    void actuatorHealthIsAnonymousAndHidesDetails() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    @Test
+    void otherActuatorEndpointsStayProtected() throws Exception {
+        mockMvc.perform(get("/actuator/env"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/actuator/info"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void publicPlanCatalogShowsTheOutletAddOnPriceOnPaidPlansOnly() throws Exception {
         mockMvc.perform(get("/api/v1/public/plans"))
                 .andExpect(jsonPath("$.data[?(@.code=='FREETIER')].outletAddOnMonthlyPrice").isEmpty())
