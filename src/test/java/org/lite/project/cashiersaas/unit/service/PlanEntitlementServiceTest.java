@@ -78,8 +78,8 @@ class PlanEntitlementServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"FREETIER, 1", "'', 1", "PRO, 1", "PRO:2, 3", "PRO:1;PREMIUM:2, 4", "FREETIER;PRO:1, 2"})
-    void theOutletAllowanceIsOnePlusTheAddOnOutletsOfEveryActivePaidRow(String rows, int expected) {
+    @CsvSource({"FREETIER, 1", "'', 1", "PRO, 3", "PREMIUM, 3", "PRO:2, 5", "PRO:1;PREMIUM:2, 6", "FREETIER;PRO:1, 4"})
+    void theOutletAllowanceIsThreeForActivePaidProOrPremiumPlusAddOnOutlets(String rows, int expected) {
         activeRows(rows.isEmpty() ? new String[0] : rows.split(";"));
 
         assertEquals(expected, service.allowedOutletCount(tenantId, NOW));
@@ -87,8 +87,8 @@ class PlanEntitlementServiceTest {
 
     @ParameterizedTest
     @CsvSource({"FREETIER, 1, Fitur ini tersedia di paket Pro.",
-            "PRO, 1, Outlet tambahan memerlukan add-on outlet (Rp49.000/outlet/bulan).",
-            "PRO:1, 2, Outlet tambahan memerlukan add-on outlet (Rp49.000/outlet/bulan)."})
+            "PRO, 3, Outlet tambahan memerlukan add-on outlet (Rp49.000/outlet/bulan).",
+            "PRO:1, 4, Outlet tambahan memerlukan add-on outlet (Rp49.000/outlet/bulan)."})
     void creatingAnOutletBeyondTheAllowanceAnswers402NamingProOnFreetierAndTheAddOnOtherwise(
             String rows, long activeOutlets, String message) {
         activeRows(rows.split(";"));
@@ -98,11 +98,12 @@ class PlanEntitlementServiceTest {
         assertEquals(message, refused.getMessage());
     }
 
-    @Test
-    void anOutletWithinTheAllowanceHasCapacity() {
-        activeRows("PRO:1");
+    @ParameterizedTest
+    @CsvSource({"PRO, 1", "PRO, 2", "PRO:1, 3"})
+    void anOutletWithinTheAllowanceHasCapacity(String rows, long activeOutlets) {
+        activeRows(rows.split(";"));
 
-        assertDoesNotThrow(() -> service.requireOutletCapacity(tenantId, 1, NOW));
+        assertDoesNotThrow(() -> service.requireOutletCapacity(tenantId, activeOutlets, NOW));
     }
 
     @ParameterizedTest

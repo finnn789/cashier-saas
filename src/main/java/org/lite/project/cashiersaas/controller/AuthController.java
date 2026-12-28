@@ -15,6 +15,7 @@ import org.lite.project.cashiersaas.component.RefreshCookieService;
 import org.lite.project.cashiersaas.dto.response.identity.LoginResponse;
 import org.lite.project.cashiersaas.dto.response.identity.MerchantOutletChoiceResponse;
 import org.lite.project.cashiersaas.dto.response.identity.RegisterUserResponse;
+import org.lite.project.cashiersaas.exception.runtime.AuthenticationRequiredException;
 import org.lite.project.cashiersaas.service.AccountPasswordService;
 import org.lite.project.cashiersaas.service.LoginService;
 import org.lite.project.cashiersaas.service.AuthSessionService;
@@ -31,6 +32,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -61,10 +63,22 @@ public class AuthController {
     }
 
     @PostMapping("/select-merchant")
-    public ApiResponse<LoginResponse> selectMerchant(@AuthenticationPrincipal AccountPrincipal principal,
+    public ApiResponse<LoginResponse> selectMerchant(@AuthenticationPrincipal AccountPrincipal account,
+                                                      @AuthenticationPrincipal TenantPrincipal tenant,
                                                       @Valid @RequestBody SelectMerchantRequest request) {
+        UUID userId;
+        UUID sessionId;
+        if (account != null) {
+            userId = account.getUserId();
+            sessionId = account.getSessionId();
+        } else if (tenant != null) {
+            userId = tenant.getUserId();
+            sessionId = tenant.getSessionId();
+        } else {
+            throw new AuthenticationRequiredException();
+        }
         return ApiResponse.success("Merchant dan outlet dipilih.",
-                loginService.selectMerchant(principal, request.getTenantId(), request.getOutletId()));
+                loginService.selectMerchant(userId, sessionId, request.getTenantId(), request.getOutletId()));
     }
 
     @PostMapping("/platform")
@@ -89,8 +103,17 @@ public class AuthController {
     }
 
     @GetMapping("/outlets")
-    public ApiResponse<List<MerchantOutletChoiceResponse>> outlets(@AuthenticationPrincipal AccountPrincipal principal) {
-        return ApiResponse.success("Outlet yang dapat diakses berhasil diambil.", loginService.listChoices(principal));
+    public ApiResponse<List<MerchantOutletChoiceResponse>> outlets(@AuthenticationPrincipal AccountPrincipal account,
+                                                                   @AuthenticationPrincipal TenantPrincipal tenant) {
+        UUID userId;
+        if (account != null) {
+            userId = account.getUserId();
+        } else if (tenant != null) {
+            userId = tenant.getUserId();
+        } else {
+            throw new AuthenticationRequiredException();
+        }
+        return ApiResponse.success("Outlet yang dapat diakses berhasil diambil.", loginService.listChoices(userId));
     }
 
     @GetMapping("/csrf")

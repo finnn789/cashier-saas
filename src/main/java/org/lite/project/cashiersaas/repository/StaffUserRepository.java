@@ -5,6 +5,7 @@ import com.blazebit.persistence.CriteriaBuilderFactory;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,7 @@ public class StaffUserRepository {
     private final EntityManager entityManager;
     private final CriteriaBuilderFactory criteriaBuilderFactory;
 
+    @Transactional(readOnly = true)
     public Optional<StaffUserEntity> findByNormalizedEmail(String normalizedEmail) {
         return criteriaBuilderFactory.create(entityManager, StaffUserEntity.class, "staffUser")
                 .where("LOWER(staffUser.email)").eq(normalizedEmail)

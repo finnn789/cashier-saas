@@ -202,7 +202,7 @@ public class PlatformBillingService {
         quote.setKind(request.getKind());
         quote.setCurrencyCode("IDR");
         List<SubscriptionQuoteResponse.Line> lines = new ArrayList<>();
-        BigDecimal total;
+        BigDecimal total    ;
         if (request.getKind() == InvoiceKind.AI_TOPUP) {
             settlement.requirePaidPremium(tenant.getId(), now);
             LocalDate today = LocalDate.now(ZoneId.of(tenant.getTimeZone()));
@@ -248,7 +248,7 @@ public class PlatformBillingService {
         quote.setTotalAmount(total);
         return quote;
     }
-
+    
     private String changeType(UUID tenantId, PlanCode plan, Instant now) {
         PlanCode highest = subscriptions.findLivePaid(tenantId, now).stream().map(SubscriptionEntity::getPlan)
                 .max(PlanCode::compareTo).orElse(null);

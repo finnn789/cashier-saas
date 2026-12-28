@@ -9,6 +9,7 @@ import org.lite.project.cashiersaas.configuration.JwtProperties;
 import org.lite.project.cashiersaas.enums.Role;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -16,9 +17,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
@@ -102,6 +105,36 @@ class SecurityAuthorizationIntegrationTest extends AbstractPostgresIntegrationTe
         mockMvc.perform(get("/api/v1/merchant/probe")
                         .header(HttpHeaders.AUTHORIZATION, bearerTokenFor(Role.OWNERMERCHANT)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void merchantTokensCanReachAuthOutletsAndSelectMerchantWhilePlatformTokenIsForbidden() throws Exception {
+        String selectBody = "{\"tenantId\":\"" + UUID.randomUUID() + "\",\"outletId\":\"" + UUID.randomUUID() + "\"}";
+        for (Role role : List.of(Role.OWNERMERCHANT, Role.CASHIER)) {
+            String token = bearerTokenFor(role);
+            mockMvc.perform(get("/api/v1/auth/outlets")
+                            .header(HttpHeaders.AUTHORIZATION, token))
+                    .andExpect(result -> assertNotEquals(403, result.getResponse().getStatus()));
+            mockMvc.perform(post("/api/v1/auth/select-merchant")
+                            .header(HttpHeaders.AUTHORIZATION, token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(selectBody))
+                    .andExpect(result -> assertNotEquals(403, result.getResponse().getStatus()));
+        }
+
+        String platformToken = "Bearer " + jwtTokenService.generatePlatformAccessToken(
+                UUID.randomUUID(),
+                "platform-test@example.com",
+                UUID.randomUUID(),
+                Instant.now().plus(jwtProperties.getAccessTokenTtl()));
+        mockMvc.perform(get("/api/v1/auth/outlets")
+                        .header(HttpHeaders.AUTHORIZATION, platformToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/auth/select-merchant")
+                        .header(HttpHeaders.AUTHORIZATION, platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(selectBody))
+                .andExpect(status().isForbidden());
     }
 
     private String bearerTokenFor(Role role) {

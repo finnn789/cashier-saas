@@ -70,7 +70,7 @@ public class MerchantAccessRepository {
                         .endAnd()
                     .endOr()
                 .end()
-                // Add-on outlets of every active paid row; null (no paid row, FREETIER or trial) means an allowance of 1.
+                // Add-on outlets of every active paid row; null (no paid row, FREETIER or trial) means 0 add-ons.
                 .selectSubquery("extraOutlets")
                     .from(SubscriptionEntity.class, "addOn")
                     .select("sum(addOn.extraOutlets)")
@@ -81,6 +81,19 @@ public class MerchantAccessRepository {
                     .whereOr()
                         .where("addOn.endsAt").isNull()
                         .where("addOn.endsAt").gt(now)
+                    .endOr()
+                .end()
+                // Active paid PRO/PREMIUM rows; > 0 gives base allowance of 3, else 1.
+                .selectSubquery("paidRowCount")
+                    .from(SubscriptionEntity.class, "paid")
+                    .select("count(paid.id)")
+                    .where("paid.tenant.id").eqExpression("outlet.tenant.id")
+                    .where("paid.planCode").in(List.of(PlanCode.PRO.name(), PlanCode.PREMIUM.name()))
+                    .where("paid.status").eq(StatusConstants.ACTIVE)
+                    .where("paid.startsAt").le(now)
+                    .whereOr()
+                        .where("paid.endsAt").isNull()
+                        .where("paid.endsAt").gt(now)
                     .endOr()
                 .end()
                 .fetch("membership.tenant")
@@ -97,8 +110,13 @@ public class MerchantAccessRepository {
                 .where("businessType.active").eq(true)
                 .where("outlet.active").eq(true), now)
                 .setMaxResults(1).getResultList().stream()
-                .map(row -> new OutletAccess(row.get(0, TenantMembershipEntity.class), row.get(1, OutletEntity.class),
-                        row.get(2, Long.class) < 1 + (row.get(3) == null ? 0L : ((Number) row.get(3)).longValue())))
+                .map(row -> {
+                    long base = row.get(4, Long.class) > 0L ? 3L : 1L;
+                    long extra = row.get(3) == null ? 0L : ((Number) row.get(3)).longValue();
+                    return new OutletAccess(row.get(0, TenantMembershipEntity.class),
+                            row.get(1, OutletEntity.class),
+                            row.get(2, Long.class) < base + extra);
+                })
                 .findFirst();
     }
 

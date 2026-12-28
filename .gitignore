@@ -44,6 +44,19 @@ build/
 .claude/
 .claude-flow/
 .swarm/
+.gemini/
+
+# AI memory, instructions, & local task notes
+/.ai/
+/.memory/
+/MEMORY.md
+/GEMINI.md
+/AGENTS.md
+/CLAUDE.md
+/prompts/
+/tasks/
+/reports/
+/Ai-services/reports/
 
 # Generated worker artifacts and DB dumps (kept in git history only)
 reports/artifacts/

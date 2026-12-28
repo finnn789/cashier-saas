@@ -60,10 +60,21 @@ public class PlanEntitlementService {
         }
     }
 
-    /** 1 on FREETIER or a trial without a paid row; otherwise 1 plus the add-on outlets of every active paid row. */
+    /** Base outlet allowance: 3 when an active paid PRO or PREMIUM row exists, else 1. */
+    public int baseOutletCount(UUID tenantId, Instant now) {
+        boolean hasPaidRow = subscriptions.findActiveAt(tenantId, now).stream()
+                .anyMatch(row -> row.getPlan() != PlanCode.FREETIER);
+        return hasPaidRow ? 3 : 1;
+    }
+
+    /** 1 on FREETIER or a trial without a paid row; otherwise 3 plus the add-on outlets of every active paid row. */
     public int allowedOutletCount(UUID tenantId, Instant now) {
-        return 1 + subscriptions.findActiveAt(tenantId, now).stream()
-                .filter(row -> row.getPlan() != PlanCode.FREETIER).mapToInt(SubscriptionEntity::getExtraOutlets).sum();
+        List<SubscriptionEntity> paidRows = subscriptions.findActiveAt(tenantId, now).stream()
+                .filter(row -> row.getPlan() != PlanCode.FREETIER)
+                .toList();
+        int base = paidRows.isEmpty() ? 1 : 3;
+        int extraSum = paidRows.stream().mapToInt(SubscriptionEntity::getExtraOutlets).sum();
+        return base + extraSum;
     }
 
     /** Active outlets oldest first, cut to the allowance: the rest are over allowance and have no operational access. */

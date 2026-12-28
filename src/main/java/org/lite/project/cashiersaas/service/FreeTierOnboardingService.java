@@ -131,7 +131,8 @@ public class FreeTierOnboardingService {
             }
             // Idempotent re-complete: re-publish so an earlier failed Ai-services sync is healed.
             memberSyncPublisher.memberChanged(tenant, ownerMembership.getUser(), Role.OWNERMERCHANT, StatusConstants.ACTIVE);
-            AuthSessionService.IssuedTokens tokens = authSessionService.selectMerchant(principal,
+            AuthSessionService.IssuedTokens tokens = authSessionService.selectMerchant(
+                    principal.getUserId(), principal.getSessionId(),
                     ownerMembership, existingOutlet, List.of(subscription));
             return FreeTierMapper.toOwnerResponse(tokens.getAccessToken(), tokens.getExpiresAt(),
                     ownerMembership, existingOutlet);
@@ -152,8 +153,9 @@ public class FreeTierOnboardingService {
             owner.completeBusinessProfile();
         }
         memberSyncPublisher.memberChanged(tenant, owner, Role.OWNERMERCHANT, StatusConstants.ACTIVE);
-        AuthSessionService.IssuedTokens tokens = authSessionService.selectMerchant(principal, ownerMembership, outlet,
-                List.of(subscription));
+        AuthSessionService.IssuedTokens tokens = authSessionService.selectMerchant(
+                principal.getUserId(), principal.getSessionId(),
+                ownerMembership, outlet, List.of(subscription));
         return FreeTierMapper.toOwnerResponse(tokens.getAccessToken(), tokens.getExpiresAt(), ownerMembership, outlet);
     }
 

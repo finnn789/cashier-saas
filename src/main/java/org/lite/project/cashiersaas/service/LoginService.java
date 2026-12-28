@@ -43,7 +43,6 @@ public class LoginService {
     private final SubscriptionRepository subscriptionRepository;
     private final PlanEntitlementService planEntitlementService;
 
-    @Transactional
     public LoginResponse login(LoginRequest request) {
         String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
         StaffUserEntity staffUser = staffUserRepository.findByNormalizedEmail(normalizedEmail)
@@ -73,11 +72,11 @@ public class LoginService {
     }
 
     @Transactional
-    public LoginResponse selectMerchant(AccountPrincipal principal, UUID tenantId, UUID outletId) {
+    public LoginResponse selectMerchant(UUID userId, UUID sessionId, UUID tenantId, UUID outletId) {
         MerchantSelectionRepository.Selection selection = merchantSelectionRepository
-                .findAccessible(principal.getUserId(), tenantId, outletId)
+                .findAccessible(userId, tenantId, outletId)
                 .orElseGet(() -> {
-                    requireActiveAccount(principal);
+                    requireActiveAccount(userId);
                     throw new ResourceNotFoundException(ErrorMessage.RESOURCE_UNAVAILABLE.getMessage());
                 });
         TenantMembershipEntity membership = selection.getMembership();
@@ -100,13 +99,13 @@ public class LoginService {
         }
         planEntitlementService.requireOutletUsable(tenantId, outletId, Instant.now());
         // AuthSessionService checks the role-based entitlement and refuses with SUBSCRIPTION_INACTIVE.
-        return toLoginResponse(authSessionService.selectMerchant(principal, membership, outlet,
+        return toLoginResponse(authSessionService.selectMerchant(userId, sessionId, membership, outlet,
                 subscriptionRepository.findActiveAt(tenantId, Instant.now())));
     }
 
     @Transactional(readOnly = true)
-    public List<MerchantOutletChoiceResponse> listChoices(AccountPrincipal principal) {
-        StaffUserEntity user = requireActiveAccount(principal);
+    public List<MerchantOutletChoiceResponse> listChoices(UUID userId) {
+        StaffUserEntity user = requireActiveAccount(userId);
         Instant now = Instant.now();
         Map<UUID, Set<UUID>> usableByTenant = new HashMap<>();
         return accessRepository.listActiveChoices(user.getId(), now).stream()
@@ -116,8 +115,8 @@ public class LoginService {
                 .map(IdentityMapper::toChoice).toList();
     }
 
-    private StaffUserEntity requireActiveAccount(AccountPrincipal principal) {
-        StaffUserEntity user = staffUserRepository.findById(principal.getUserId())
+    private StaffUserEntity requireActiveAccount(UUID userId) {
+        StaffUserEntity user = staffUserRepository.findById(userId)
                 .orElseThrow(AuthenticationRequiredException::new);
         if (user.isPendingProfile()) {
             throw new OperationConflictException(ErrorMessage.PROFILE_INCOMPLETE.getMessage());

@@ -68,13 +68,13 @@ public class AuthSessionService {
 
 
     @Transactional
-    public IssuedTokens selectMerchant(AccountPrincipal principal, TenantMembershipEntity membership,
+    public IssuedTokens selectMerchant(UUID userId, UUID sessionId, TenantMembershipEntity membership,
                                        OutletEntity outlet, List<SubscriptionEntity> activeRows) {
-        AuthSessionEntity session = sessionRepository.findById(principal.getSessionId(), principal.getUserId())
+        AuthSessionEntity session = sessionRepository.findById(sessionId, userId)
                 .orElseThrow(SessionInvalidException::new);
         sessionRepository.lockAndRefresh(session);
         Instant now = Instant.now();
-        if (!session.isUsableAt(now) || !membership.getUser().getId().equals(principal.getUserId())) {
+        if (!session.isUsableAt(now) || !membership.getUser().getId().equals(userId)) {
             throw new SessionInvalidException();
         }
         if (!membership.getTenant().isFnbEnabled()) {
@@ -87,7 +87,7 @@ public class AuthSessionService {
             throw new OperationConflictException(ErrorMessage.SUBSCRIPTION_INACTIVE.getMessage());
         }
         String access = jwtTokenService.generateAccessToken(MerchantTokenContext.builder()
-                .userId(principal.getUserId())
+                .userId(userId)
                 .tenantId(membership.getTenant().getId())
                 .outletId(outlet.getId())
                 .membershipId(membership.getId())

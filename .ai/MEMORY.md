@@ -1,12 +1,20 @@
 # Project memory
 
-Memory version: 105
-Updated: 2026-11-26 (Asia/Jakarta)
+Memory version: 111
+Updated: 2026-12-28 (Asia/Jakarta)
 
 Compact on purpose. Full history through v91 (per-task evidence, old reviews) is in Git history.
 
 ## Current state (2026-11-20)
 
+- 2026-12-28 (v111): Login bottleneck fix (`LoginService.login` non-`@Transactional` so BCrypt runs off-connection, `StaffUserRepository.findByNormalizedEmail` `@Transactional(readOnly = true)`, `V21__staff_users_lower_email_index.sql`, `LoginServicePlatformTest` 12/12 + `RegisterServiceTest` 2/2 pass; V21 not run live against PostgreSQL), NOT COMMITTED.
+- 2026-12-28 (v110): TASK-123 UI Dashboard redesign (`E:\Java\cashier-saas-ui`: `DashboardPage.tsx`, `dashboardUtils.ts`, `DashboardKpiCards`, `PaymentMixCard`, `SalesTrendCard`, `RecentOrdersCard`, `DashboardSkeleton`, `id.ts`/`en.ts`, `tests/unit/dashboard/dashboardUtils.test.ts`) delegated + reviewed + `tsc -b` 0, oxlint 0 errors, vitest 18/153, `vite build` OK, NOT COMMITTED.
+
+- 2026-12-27 (v109): TASK-122 1-click in-app outlet switching without re-login (`SecurityConfiguration`, `AuthController`, `LoginService`, `AuthSessionService`, `FreeTierOnboardingService`, `LoginServicePlatformTest`, `SecurityAuthorizationIntegrationTest`; UI `OutletSwitcherModal`, `auth.api.ts`, `types/auth.ts`, `SelectOutletPage`, `id.ts`/`en.ts`, `tests/unit/api/auth.test.ts`) TDD RED->GREEN done + reviewed + Java unit (`LoginServicePlatformTest` 8/8, `FreeTierOnboardingServiceTest` 4/4) & UI (`tsc -b` 0, oxlint 0 errors, vitest 17/142, `vite build`) pass; `SecurityAuthorizationIntegrationTest` compiled (Docker off -> IT not run live), NOT COMMITTED.
+- 2026-12-27 (v108): TASK-121 Pro/Premium starter pack 3 outlets (Option A: `PlanEntitlementService`, `MerchantAccessRepository`, `MerchantSubscriptionService`, `PlanEntitlementServiceTest`) TDD RED->GREEN done + reviewed + `PlanEntitlementServiceTest` 24/24 pass, NOT COMMITTED.
+- 2026-12-27 (v107): TASK-120 UI CSRF optimization (`E:\Java\cashier-saas-ui`: `src/api/client.ts`, `src/api/auth.api.ts`, `tests/unit/api/client.test.ts`, `tests/unit/api/auth.test.ts`) TDD RED->GREEN done + reviewed + `tsc -b`/oxlint/vitest 140/build OK, NOT COMMITTED.
+
+- 2026-12-02 (v106): TASK-119 UI same-origin config + `/media` proxy (`E:\Java\cashier-saas-ui`: `vercel.json`, `vite.config.ts`, `.env.example`) done + reviewed + `tsc -b`/oxlint/vitest 138 OK, NOT COMMITTED.
 - 2026-11-26 (v105): TASK-113 image upload to local disk (public UUID URL, `/media/**`, orphan sweep) done + reviewed, targeted unit+IT green, NOT COMMITTED. Storage decision: local disk, no object storage, no presigned URL (user 2026-11-26).
 - 2026-11-25 (v104): TASK-109 test dedup + legacy chat path removed, tests green, NOT COMMITTED (details in `.ai/TASKS.md`).
 - 2026-11-25 (v103): TASK-105 (mock checkout, V18), TASK-106 (SUPERADMIN panel, V19) done + reviewed + compiled, NOT COMMITTED; TASK-107 Python tests fixed (unit 270 OK).

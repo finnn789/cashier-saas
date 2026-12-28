@@ -74,10 +74,11 @@ public class MerchantSubscriptionService {
 
     private MerchantSubscriptionResponse.Outlets outlets(UUID tenantId, Instant now) {
         int allowed = planEntitlementService.allowedOutletCount(tenantId, now);
+        int base = planEntitlementService.baseOutletCount(tenantId, now);
         MerchantSubscriptionResponse.Outlets outlets = new MerchantSubscriptionResponse.Outlets();
         outlets.setAllowed(allowed);
         outlets.setActive(planEntitlementService.activeOutletCount(tenantId));
-        outlets.setExtra(allowed - 1);
+        outlets.setExtra(allowed - base);
         return outlets;
     }
 

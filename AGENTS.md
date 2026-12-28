@@ -1,16 +1,19 @@
 # Cashier SaaS repository guidance
 
-The main session is the orchestrator: it plans tasks, reviews reports and diffs, and writes the canonical docs (`.ai/*`, `tasks/`). Application code, SQL migrations and test code are written by workers within reserved paths. If no worker tool is available, report it and keep implementation pending unless the user gives a task-specific exception.
+The main session plans, verifies diffs/tests, and owns the canonical docs (`.ai/*`, `tasks/`). Use the **Hybrid 2-Path Workflow** below to stay token-efficient while preserving strict TDD and architectural invariants.
 
-## Start here and canonical ownership
+## Start here, workflow paths, and canonical ownership
 
-- Read `.ai/MEMORY.md`, then `.ai/TASKS.md`. Use `.ai/context/INDEX.md` to load relevant context only.
-- Only the orchestrator writes `.ai/MEMORY.md`, `.ai/TASKS.md`, `.ai/DECISIONS.md`, `.ai/ARCHITECTURE.md`, and `.ai/context/*`. All other `.ai` entry-point files are also orchestrator-owned.
-- Before delegation, inspect dependencies and the dirty working tree, record the memory version, reserve write paths, and create `tasks/TASK-XXX.md`. Workers write only their reserved files and unique report.
-- After submission, inspect the report and actual diff against its baseline, verify evidence/test status, compare memory versions, and check concurrent conflicts. Reject unauthorized changes without discarding user work.
-- Update canonical state only after review. A worker statement is not proof. Use `tasks/_TEMPLATE.md` for task packets.
-- Keep MEMORY compact; history and detailed evidence belong in reports, ADRs, and Git history.
-- Mandatory progress persistence: after each meaningful code-writing checkpoint and before handoff, workers update their assigned report with changed files, acceptance progress, evidence, test status and remaining work. They never write canonical memory. The orchestrator verifies those claims and updates `.ai/MEMORY.md` and `.ai/TASKS.md` after each task, including partial or blocked results. A task handoff is incomplete until its reviewed progress is persisted.
+- Read `.ai/MEMORY.md`, then `.ai/TASKS.md`. Use `.ai/context/INDEX.md` only when extra background is needed.
+- Only the main/orchestrator session writes `.ai/MEMORY.md`, `.ai/TASKS.md`, `.ai/DECISIONS.md`, `.ai/ARCHITECTURE.md`, and `.ai/context/*`.
+- **Path 1 — Fast Path (default for small/medium tasks, bug fixes, or single-flow slices up to ~5 files):**
+  - Execute directly in the main session (or a single delegated worker if requested) **without** creating `tasks/TASK-XXX.md` or `reports/TASK-XXX-*.md`.
+  - Still follow strict TDD (RED -> GREEN), inspect the diff, run compile/targeted tests, and add a compact 1-line note in `.ai/TASKS.md` / `.ai/MEMORY.md` when code changes.
+- **Path 2 — Full Orchestration Path (for large, multi-service parallel tasks across Java/Python/UI, or when the user explicitly requests multi-agent delegation):**
+  - Before delegation, check `git status`, record the memory version, reserve disjoint write paths, and create a lean `tasks/TASK-XXX.md` (goal, design decisions, contracts, reserved paths, test cases).
+  - Workers edit only their reserved paths and return their summary (changed files, implementation notes, risks) directly in their reply—**do not create `reports/TASK-XXX-*.md` files**.
+  - After submission, the orchestrator inspects `git diff`, runs compile and targeted tests, and updates `.ai/MEMORY.md` and `.ai/TASKS.md` with a compact summary.
+- Keep `.ai/MEMORY.md` and `.ai/TASKS.md` compact (1–2 lines per task); detailed history belongs in Git commits and ADRs.
 
 ## Product sources of truth
 
@@ -63,8 +66,8 @@ The main session is the orchestrator: it plans tasks, reviews reports and diffs,
 
 - When a task is unspecified, select the smallest incomplete slice from the earliest incomplete PRD milestone.
 - State the selected acceptance criteria and assumptions before editing. Make routine reversible assumptions; ask only when an unresolved choice changes public behavior, security, or the data model materially.
-- Decompose project work into bounded tasks and assign code implementation to workers. Parallel tasks must have disjoint reserved writes and compatible reviewed contracts. The main session performs orchestration, read-only review and canonical updates.
-- Use Codebase Memory MCP for structural context and verify findings against current source. Fresh workers receive explicit context and task contracts; they do not inherit conversation history.
+- Choose **Fast Path** by default for single-flow or small/medium tasks (including frontend changes up to ~5 files); use **Full Orchestration Path** only when parallel cross-repo/multi-worker execution adds real value or the user asks to delegate. Parallel workers must have disjoint reserved writes and compatible reviewed contracts.
+- Use Codebase Memory MCP in the main session for structural context and verify findings against current source. Fresh subagents do not inherit conversation history or MCP graph access by default, so before delegating (especially for frontend / `fe-worker`), supply a **focused context packet**: exact target/reserved file paths, 1–2 reference pattern files, exact API request/response DTO contracts, and relevant i18n namespaces/keys (`src/language/id.ts`, `src/language/en.ts`) or design constraints. Instruct the subagent to read only the target files, specified references, and direct imports instead of exploring the repository broadly.
 - Preserve unrelated user changes and avoid broad rewrites.
 - Every code slice follows the TDD cycle below: failing tests first, then the minimum code that makes them pass, then refactor with the tests green.
 - A slice is ready for review when its targeted tests are green, authorization and tenant boundaries are reviewed, and the result is summarized with remaining risks. Full-suite and Postman results are added only when the user requested them.
@@ -73,12 +76,12 @@ The main session is the orchestrator: it plans tasks, reviews reports and diffs,
 
 This rule replaces the old "tests only after the feature, only when the user asks" policy.
 
-1. **Specify**: the packet lists every behaviour of the slice as concrete test cases (input, expected result, error case, tenant/role boundary). These test cases are the acceptance criteria.
-2. **RED**: `test-worker` writes the tests first, in the reserved test paths, before any production code for the slice exists. The orchestrator runs only those tests and records that they fail for the expected reason (missing behaviour or wrong result, not a broken fixture or typo). A test that passes before the code exists is rewritten or dropped.
-3. **GREEN**: the implementation worker (`java-worker`, `python-worker`, `fe-worker`) writes the minimum production code that makes those tests pass. It never edits, weakens, skips or deletes the tests; if a test looks wrong it reports why and the orchestrator decides.
-4. **REFACTOR**: clean up only while the targeted tests stay green; the orchestrator reruns them after the refactor.
+1. **Specify**: define every behaviour of the slice as concrete test cases (input, expected result, error case, tenant/role boundary).
+2. **RED**: write the failing tests first before any production code for the slice exists, run only those targeted tests, and confirm they fail for the expected reason (missing behaviour or wrong result, not a broken fixture or typo). A test that passes before the code exists is rewritten or dropped.
+3. **GREEN**: write the minimum production code that makes those tests pass without editing, weakening, skipping, or deleting the tests.
+4. **REFACTOR**: clean up only while the targeted tests stay green; rerun targeted tests after refactoring.
 5. **Bug fixes** start with a test that reproduces the bug (RED) before the fix.
-- RED and GREEN are separate waves in the packet and may not be merged into one worker unless the slice is trivial and the packet says so.
+- On **Fast Path**, RED and GREEN run sequentially in the same session (no separate worker handoff required). On **Full Orchestration Path**, RED (`test-worker`) and GREEN (`java-worker`/`python-worker`/`fe-worker`) run in separate waves unless the packet explicitly merges a trivial slice.
 - Not test-first (no behaviour to assert): docs, housekeeping, pure config/property changes, UI styling-only changes. A Flyway migration is covered by the repository/service test of the slice that uses it.
 - The unit test writing rule below still applies to every TDD test.
 
@@ -88,12 +91,11 @@ This rule replaces the old "tests only after the feature, only when the user ask
 - If a behaviour is already covered by an existing unit or integration test, do not add another one. Extend the existing test class instead of creating a new file, use the existing fixtures, write one test per behaviour, and parameterize variants.
 - No trivial tests (getters, constants, annotations, mocks asserting mocks) and do not reintroduce duplicate/trivial categories.
 
-## Task lifecycle (user, 2026-11-24)
+## Task lifecycle (updated 2026-12-28)
 
-- A task has three artifacts: the packet `tasks/TASK-N.md` (the contract; written by the orchestrator BEFORE delegation), worker reports `reports/TASK-N-<id>.md` (written by each worker AFTER its work; Python workers use `Ai-services/reports/`), and one ledger line in `.ai/TASKS.md`.
-- Only the orchestrator closes a task. DONE means: diff reviewed against the baseline, compiled (Java `mvnw.cmd compile`; UI `tsc -b` + `oxlint`), RED then GREEN of the task's targeted tests recorded, user-requested full-suite tests passed, and for repo-tracked work committed with the user's approval. The UI repo is not git, so its tasks are DONE after review, compile and the user's go-ahead.
-- On DONE the orchestrator deletes `tasks/TASK-N.md` and every `reports/TASK-N-*.md`, then leaves exactly one line under "Done" in `.ai/TASKS.md` (what shipped, commit hash or "UI repo, not git", open debt). Contracts, debt or decisions worth keeping move into that line, `.ai/DECISIONS.md` or `.ai/ARCHITECTURE.md` BEFORE the deletion.
-- Never delete the packet or reports of a task that is not DONE. Untracked files cannot be recovered from git, so confirm DONE first.
-- Workers never create, edit or delete anything in `tasks/` or `reports/` except their own report file named in the packet, and never delete files outside their reserved paths. Deleting housekeeping files is done by the orchestrator or by `tidy-worker` with an explicit file list.
-- A packet is self-contained: it copies the verified facts it needs and does not point to other tasks' packets or reports, which may already be deleted. Number = next free number. Required sections: user instruction, verified facts, design decisions, reserved paths per worker, acceptance.
-- Compile checks and test runs are done by the orchestrator only. Targeted TDD tests run as part of the task; full suites and Postman run only when the user asks.
+- **Fast Path** tasks only add a compact 1-line ledger entry in `.ai/TASKS.md` (and `.ai/MEMORY.md` if notable), with no `tasks/TASK-N.md` or `reports/TASK-N-*.md` files.
+- **Full Orchestration Path** tasks use a lean packet `tasks/TASK-N.md` (written before delegation) and one ledger line in `.ai/TASKS.md`; workers do not write `reports/TASK-N-*.md` files.
+- Only the main/orchestrator session closes a task. DONE means: diff reviewed against the baseline, compiled (Java `mvnw.cmd compile`; UI `tsc -b` + `oxlint`), RED then GREEN of targeted tests recorded, user-requested full-suite tests passed, and for repo-tracked work committed with the user's approval. The UI repo is not git, so its tasks are DONE after review, compile, and the user's go-ahead.
+- On DONE, delete any `tasks/TASK-N.md` (and any legacy `reports/TASK-N-*.md`) after moving durable contracts, debt, or decisions into `.ai/TASKS.md` ("Done" one-liner), `.ai/DECISIONS.md`, or `.ai/ARCHITECTURE.md`. Never delete untracked task packets before DONE.
+- Workers never create, edit, or delete files outside their reserved paths.
+- Compile checks and test runs are done by the main/orchestrator session. Targeted TDD tests run as part of the task; full suites and Postman run only when the user asks.
