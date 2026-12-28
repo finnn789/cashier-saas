@@ -143,22 +143,25 @@ class MerchantOutletIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals("Fitur ini tersedia di paket Pro.", ApiTestSupport.read(onFree, "$.message"));
 
         MerchantFixture owner = pro("out-limit", 0);
-        MvcResult withoutAddOn = createOutlet(owner, "Cabang", "Asia/Jakarta");
+        MvcResult secondCreated = createOutlet(owner, "Cabang", "Asia/Makassar");
+        assertEquals(201, status(secondCreated), secondCreated.getResponse().getContentAsString());
+        assertEquals("Cabang", ApiTestSupport.read(secondCreated, "$.data.name"));
+        assertEquals("true", ApiTestSupport.read(secondCreated, "$.data.active"));
+        assertEquals("true", ApiTestSupport.read(secondCreated, "$.data.usable"));
+        assertEquals(201, status(createOutlet(owner, "Cabang 2", "Asia/Jakarta")));
+        MvcResult withoutAddOn = createOutlet(owner, "Cabang 3", "Asia/Jakarta");
         assertEquals(402, status(withoutAddOn));
         assertEquals(ADD_ON_MESSAGE, ApiTestSupport.read(withoutAddOn, "$.message"));
 
         setExtraOutlets(owner, 1);
-        MvcResult created = createOutlet(owner, "Cabang", "Asia/Makassar");
-        assertEquals(201, status(created), created.getResponse().getContentAsString());
-        assertEquals("Cabang", ApiTestSupport.read(created, "$.data.name"));
-        assertEquals("true", ApiTestSupport.read(created, "$.data.active"));
-        assertEquals("true", ApiTestSupport.read(created, "$.data.usable"));
-        assertEquals(402, status(createOutlet(owner, "Cabang 2", "Asia/Jakarta")), "the add-on outlet is used up");
+        MvcResult fourthCreated = createOutlet(owner, "Cabang 3", "Asia/Jakarta");
+        assertEquals(201, status(fourthCreated), fourthCreated.getResponse().getContentAsString());
+        assertEquals(402, status(createOutlet(owner, "Cabang 4", "Asia/Jakarta")), "the add-on outlet is used up");
 
         MvcResult list = api.send(get(OUTLETS).header(AUTH, owner.bearer()), 200);
-        assertEquals("2", ApiTestSupport.read(list, "$.data.outlets.length()"));
-        assertEquals("2", ApiTestSupport.read(list, "$.data.allowedOutlets"));
-        assertEquals("2", ApiTestSupport.read(list, "$.data.activeOutlets"));
+        assertEquals("4", ApiTestSupport.read(list, "$.data.outlets.length()"));
+        assertEquals("4", ApiTestSupport.read(list, "$.data.allowedOutlets"));
+        assertEquals("4", ApiTestSupport.read(list, "$.data.activeOutlets"));
         assertEquals(0, new BigDecimal("49000").compareTo(money(list, "$.data.extraOutletPrice")));
     }
 
@@ -237,44 +240,48 @@ class MerchantOutletIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void withThreeActiveOutletsAndOneAddOnOnlyTheTwoOldestStayUsable() throws Exception {
-        MerchantFixture owner = pro("out-rank", 2);
+    void withFourActiveOutletsAndNoAddOnOnlyTheThreeOldestStayUsable() throws Exception {
+        MerchantFixture owner = pro("out-rank", 1);
         MerchantFixture second = addOutlet(owner, "Cabang 2", "Asia/Jakarta");
         MerchantFixture third = addOutlet(owner, "Cabang 3", "Asia/Jakarta");
+        MerchantFixture fourth = addOutlet(owner, "Cabang 4", "Asia/Jakarta");
         String labels = "/fnb/payment-labels";
-        for (MerchantFixture shop : new MerchantFixture[]{owner, second, third}) {
+        for (MerchantFixture shop : new MerchantFixture[]{owner, second, third, fourth}) {
             assertEquals(200, status(api.call(get("/api/v1/cashier/outlets/" + shop.outletId() + labels)
-                    .header(AUTH, shop.bearer()))), "three outlets fit the allowance of three");
+                    .header(AUTH, shop.bearer()))), "four outlets fit the allowance of four");
         }
 
-        setExtraOutlets(owner, 1); // allowance 2: the third outlet is over it, the first two are not
+        setExtraOutlets(owner, 0); // allowance 3: the fourth outlet is over it, the first three are not
         assertEquals(200, status(api.call(get("/api/v1/cashier/outlets/" + owner.outletId() + labels).header(AUTH, owner.bearer()))));
         assertEquals(200, status(api.call(get("/api/v1/cashier/outlets/" + second.outletId() + labels).header(AUTH, second.bearer()))));
-        MvcResult refused = api.call(get("/api/v1/cashier/outlets/" + third.outletId() + labels).header(AUTH, third.bearer()));
+        assertEquals(200, status(api.call(get("/api/v1/cashier/outlets/" + third.outletId() + labels).header(AUTH, third.bearer()))));
+        MvcResult refused = api.call(get("/api/v1/cashier/outlets/" + fourth.outletId() + labels).header(AUTH, fourth.bearer()));
         assertEquals(402, status(refused));
         assertEquals("OUTLET_OVER_ALLOWANCE", ApiTestSupport.read(refused, "$.data.reason"));
-        assertEquals("2", ApiTestSupport.read(refused, "$.data.usableOutletIds.length()"));
+        assertEquals("3", ApiTestSupport.read(refused, "$.data.usableOutletIds.length()"));
         MvcResult list = api.send(get(OUTLETS).header(AUTH, owner.bearer()), 200);
-        assertEquals("true", ApiTestSupport.read(list, "$.data.outlets[1].usable"));
-        assertEquals("false", ApiTestSupport.read(list, "$.data.outlets[2].usable"));
+        assertEquals("true", ApiTestSupport.read(list, "$.data.outlets[2].usable"));
+        assertEquals("false", ApiTestSupport.read(list, "$.data.outlets[3].usable"));
     }
 
     @Test
     void reactivationIsBoundByTheAllowanceAndAuditedWhenItSucceeds() throws Exception {
         MerchantFixture owner = pro("out-rea", 1);
-        MerchantFixture second = addOutlet(owner, "Cabang", "Asia/Jakarta");
-        assertEquals(200, status(outletAction(owner, second.outletId(), "deactivate")));
+        addOutlet(owner, "Cabang 2", "Asia/Jakarta");
+        addOutlet(owner, "Cabang 3", "Asia/Jakarta");
+        MerchantFixture fourth = addOutlet(owner, "Cabang 4", "Asia/Jakarta");
+        assertEquals(200, status(outletAction(owner, fourth.outletId(), "deactivate")));
 
         setExtraOutlets(owner, 0);
-        MvcResult refused = outletAction(owner, second.outletId(), "reactivate");
+        MvcResult refused = outletAction(owner, fourth.outletId(), "reactivate");
         assertEquals(402, status(refused));
         assertEquals(ADD_ON_MESSAGE, ApiTestSupport.read(refused, "$.message"));
 
         setExtraOutlets(owner, 1);
-        MvcResult reactivated = outletAction(owner, second.outletId(), "reactivate");
+        MvcResult reactivated = outletAction(owner, fourth.outletId(), "reactivate");
         assertEquals(200, status(reactivated));
         assertEquals("true", ApiTestSupport.read(reactivated, "$.data.active"));
-        assertEquals(1, auditRows(owner, "OUTLET_REACTIVATED", second.outletId()));
+        assertEquals(1, auditRows(owner, "OUTLET_REACTIVATED", fourth.outletId()));
     }
 
     // ------------------------------------------------------------------ who may manage outlets
@@ -409,14 +416,16 @@ class MerchantOutletIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void theConsolidatedReportDropsOutletsOverTheAllowanceAndIsOwnerOnlyAndTenantScoped() throws Exception {
         MerchantFixture owner = pro("rep-acl", 1);
-        addOutlet(owner, "Cabang", "Asia/Makassar");
+        addOutlet(owner, "Cabang 2", "Asia/Makassar");
+        addOutlet(owner, "Cabang 3", "Asia/Makassar");
+        addOutlet(owner, "Cabang 4", "Asia/Makassar");
         MerchantFixture cashier = api.onboardCashier(owner, "rep-acl-c");
         MerchantFixture other = api.onboardOwner("rep-acl-o");
-        assertEquals("2", ApiTestSupport.read(consolidated(owner, null, null, 200), "$.data.outlets.length()"));
+        assertEquals("4", ApiTestSupport.read(consolidated(owner, null, null, 200), "$.data.outlets.length()"));
 
-        setExtraOutlets(owner, 0); // the add-on lapses: only the oldest outlet stays usable
+        setExtraOutlets(owner, 0); // the add-on lapses: only the three oldest outlets stay usable
         MvcResult shrunk = consolidated(owner, null, null, 200);
-        assertEquals("1", ApiTestSupport.read(shrunk, "$.data.outlets.length()"));
+        assertEquals("3", ApiTestSupport.read(shrunk, "$.data.outlets.length()"));
         assertEquals(owner.outletId().toString(), ApiTestSupport.read(shrunk, "$.data.outlets[0].outletId"));
 
         consolidated(cashier, null, null, 403);
